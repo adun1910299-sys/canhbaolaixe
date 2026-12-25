@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0a0e14" />
+    <meta
+      name="description"
+      content="Hệ thống cảnh báo tài xế buồn ngủ chạy độc lập trên điện thoại bằng MediaPipe AI (EAR, MAR, PERCLOS, góc đầu và vai-cổ)."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SafeDrive AI" />
+
+    <title>SafeDrive AI — Cảnh báo buồn ngủ</title>
+
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-level="idle">
+    <main class="app-shell" id="app-shell">
+      <!-- Viewport Camera Full-Bleed -->
+      <div class="viewport" id="viewport">
+        <video id="camera-video" playsinline autoplay muted></video>
+        <canvas id="overlay-canvas"></canvas>
+        <div class="night-curtain" id="night-curtain" aria-hidden="true"></div>
+        <div class="danger-flash" id="danger-flash" aria-hidden="true"></div>
+        <div class="danger-frame" id="danger-frame" aria-hidden="true"></div>
+        <div class="vignette" aria-hidden="true"></div>
+      </div>
+
+      <!-- Top HUD -->
+      <header class="hud-top" id="hud-top">
+        <div class="status-cluster">
+          <div class="status-badge" id="status-badge" role="status" aria-live="polite">
+            <span class="status-dot" id="status-dot"></span>
+            <span class="status-label" id="status-label">SẴN SÀNG</span>
+          </div>
+          <div class="flag-row" id="flag-row">
+            <span class="mini-flag flag-demo" id="flag-demo" hidden>VIDEO DEMO</span>
+            <span class="mini-flag flag-night" id="flag-night" hidden>CHẾ ĐỘ ĐÊM</span>
+            <span class="mini-flag" id="flag-lowlight" hidden>BÙ SÁNG</span>
+            <span class="mini-flag flag-muted" id="flag-muted" hidden>TẮT TIẾNG</span>
+            <span class="mini-flag flag-snooze" id="flag-snooze" hidden>TẠM IM</span>
+            <span class="mini-flag flag-offline" id="flag-offline" hidden>OFFLINE</span>
+          </div>
+        </div>
+
+        <div class="top-right-cluster">
+          <span class="fps-chip" id="fps-chip" hidden>-- FPS</span>
+          <button
+            class="icon-btn"
+            id="btn-night-mode"
+            type="button"
+            aria-label="Bật hoặc tắt chế độ đêm chống chói"
+            title="Chế độ đêm"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="btn-expand-metrics"
+            type="button"
+            aria-label="Hiện hoặc ẩn chi tiết thông số"
+            title="Chi tiết thông số & biểu đồ EAR"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18" />
+              <path d="m7 14 4-4 4 4 5-6" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="btn-history"
+            type="button"
+            aria-label="Mở nhật ký chuyến đi"
+            title="Nhật ký & xuất CSV"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="13" y2="17" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="btn-settings"
+            type="button"
+            aria-label="Mở cài đặt"
+            title="Cài đặt"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Active Alert Reasons / Calibration Bar / Snooze -->
+      <section class="alert-banner" id="alert-banner" hidden aria-live="assertive">
+        <div class="alert-text-list" id="alert-text-list"></div>
+        <div class="cal-track" id="cal-track" hidden>
+          <div class="cal-fill" id="cal-fill"></div>
+        </div>
+        <button class="snooze-btn" id="btn-snooze" type="button" hidden>
+          Đã tỉnh táo · Tạm im 30s
+        </button>
+      </section>
+
+      <!-- Welcome / Idle Launch Screen -->
+      <section class="launch-screen" id="launch-screen">
+        <div class="launch-card">
+          <div class="brand-mark" aria-hidden="true">
+            <img src="./icons/icon-192.png" alt="" width="56" height="56" />
+          </div>
+          <h1 class="launch-title">SafeDrive AI</h1>
+          <p class="launch-subtitle">
+            Cảnh báo tài xế buồn ngủ chạy trực tiếp trên điện thoại. Theo dõi chớp mắt (EAR), PERCLOS,
+            ngáp (MAR), gật đầu và tư thế vai–cổ mà không cần máy tính.
+          </p>
+
+          <div class="notice-banner" id="https-warning" hidden>
+            Trình duyệt điện thoại yêu cầu mở bằng <strong>HTTPS</strong> để cấp quyền camera. Hãy triển khai
+            lên GitHub Pages, Netlify hoặc Cloudflare Pages.
+          </div>
+
+          <div class="error-banner" id="launch-error" hidden></div>
+
+          <div class="launch-actions">
+            <button class="btn-primary" id="btn-start-hero" type="button">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 7l-7 5 7 5V7z" />
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+              </svg>
+              <span>Bắt đầu giám sát</span>
+            </button>
+
+            <div class="secondary-row">
+              <button class="btn-ghost" id="btn-demo-video" type="button">
+                Chạy thử video
+              </button>
+              <button class="btn-ghost" id="btn-open-history" type="button">
+                Nhật ký (CSV)
+              </button>
+            </div>
+
+            <div class="secondary-row">
+              <button class="btn-ghost" id="btn-install-pwa" type="button" hidden>
+                Cài ra màn hình chính
+              </button>
+              <button class="btn-ghost" id="btn-open-guide" type="button">
+                Hướng dẫn cài đặt
+              </button>
+            </div>
+          </div>
+
+          <input type="file" id="demo-video-input" accept="video/*" hidden />
+
+          <div class="privacy-note">
+            Toàn bộ hình ảnh được xử lý cục bộ trên thiết bị, không gửi dữ liệu lên máy chủ.
+          </div>
+        </div>
+      </section>
+
+      <!-- Loading AI Models Overlay -->
+      <section class="loading-overlay" id="loading-overlay" hidden aria-live="polite">
+        <div class="loading-card">
+          <div class="spinner" aria-hidden="true"></div>
+          <span class="loading-step" id="loading-step">BƯỚC 1 / 3</span>
+          <h2 class="loading-title" id="loading-title">Đang khởi động mô hình AI…</h2>
+          <p class="loading-desc" id="loading-desc">
+            Lần đầu sẽ tải FaceLandmarker và PoseLandmarker (~10 MB) để dùng offline về sau.
+          </p>
+          <div class="loading-bar-track">
+            <div class="loading-bar-fill" id="loading-bar-fill"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Telemetry & Controls Dock -->
+      <footer class="hud-bottom" id="hud-bottom" hidden>
+        <div class="metrics-panel" id="metrics-panel">
+          <div class="metrics-grid metrics-primary">
+            <div class="metric-cell">
+              <span class="metric-label">EAR</span>
+              <span class="metric-value" id="m-ear">--</span>
+              <span class="metric-sub" id="m-ear-thr">ngưỡng 0.21</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">MAR</span>
+              <span class="metric-value" id="m-mar">--</span>
+              <span class="metric-sub">ngáp &gt; <span id="m-mar-thr">0.60</span></span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">PERCLOS</span>
+              <span class="metric-value" id="m-perclos">0%</span>
+              <span class="metric-sub" id="m-trip-time">00:00</span>
+            </div>
+            <div class="metric-cell">
+              <span class="metric-label">NGÁP</span>
+              <span class="metric-value" id="m-yawn">0</span>
+              <span class="metric-sub" id="m-closed">nhắm 0.0s</span>
+            </div>
+          </div>
+
+          <div class="metrics-extra-wrap" id="metrics-extra" hidden>
+            <div class="metrics-grid metrics-extra">
+              <div class="metric-cell">
+                <span class="metric-label">Lệch dọc</span>
+                <span class="metric-value" id="m-pitch">--</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">Quay ngang</span>
+                <span class="metric-value" id="m-yaw">--</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">Cổ / Vai</span>
+                <span class="metric-value" id="m-neck">--</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">Nghiêng</span>
+                <span class="metric-value" id="m-lean">--</span>
+              </div>
+            </div>
+
+            <div class="sparkline-box">
+              <div class="sparkline-header">
+                <span>Biểu đồ EAR theo thời gian thực</span>
+                <span class="sparkline-legend">
+                  <i class="leg-ear"></i>EAR
+                  <i class="leg-thr"></i>Ngưỡng
+                </span>
+              </div>
+              <canvas id="ear-sparkline" height="58"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <nav class="control-dock" aria-label="Điều khiển giám sát">
+          <button class="dock-btn" id="btn-recalibrate" type="button" title="Hiệu chuẩn lại">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+              <path d="M21 3v5h-5" />
+            </svg>
+            <span>Hiệu chuẩn</span>
+          </button>
+
+          <button class="dock-btn" id="btn-mute" type="button" title="Tắt hoặc bật âm thanh">
+            <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <svg id="icon-sound-off" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <line x1="23" y1="9" x2="17" y2="15" />
+              <line x1="17" y1="9" x2="23" y2="15" />
+            </svg>
+            <span id="label-mute">Âm thanh</span>
+          </button>
+
+          <button class="dock-btn dock-btn-stop" id="btn-stop" type="button" title="Dừng giám sát">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+            <span>Dừng</span>
+          </button>
+
+          <button class="dock-btn" id="btn-flip-camera" type="button" title="Chuyển camera trước/sau">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z" />
+              <path d="M15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+            </svg>
+            <span>Đổi cam</span>
+          </button>
+        </nav>
+      </footer>
+    </main>
+
+    <!-- Backdrop for drawers -->
+    <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+
+    <!-- Settings Bottom Sheet -->
+    <aside class="sheet" id="settings-sheet" hidden aria-label="Cài đặt hệ thống">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2>Cài đặt cảnh báo</h2>
+        <button class="icon-btn" id="btn-close-settings" type="button" aria-label="Đóng cài đặt">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="setting-group">
+          <h3>Ngưỡng phát hiện</h3>
+
+          <label class="range-field">
+            <div class="range-meta">
+              <span>Nhắm mắt báo nguy hiểm</span>
+              <output id="out-eye-closed">1.8s</output>
+            </div>
+            <input type="range" id="cfg-eyeClosedSeconds" min="0.8" max="4.0" step="0.1" />
+          </label>
+
+          <label class="range-field">
+            <div class="range-meta">
+              <span>Tỉ lệ hiệu chuẩn EAR</span>
+              <output id="out-ear-ratio">0.68</output>
+            </div>
+            <input type="range" id="cfg-earCalibrationRatio" min="0.50" max="0.85" step="0.01" />
+          </label>
+
+          <label class="range-field">
+            <div class="range-meta">
+              <span>Ngưỡng ngáp (MAR)</span>
+              <output id="out-mar">0.60</output>
+            </div>
+            <input type="range" id="cfg-marThreshold" min="0.40" max="0.90" step="0.02" />
+          </label>
+
+          <label class="range-field">
+            <div class="range-meta">
+              <span>Số lần ngáp cảnh báo (2 phút)</span>
+              <output id="out-yawn-count">3</output>
+            </div>
+            <input type="range" id="cfg-yawnCountWarn" min="1" max="8" step="1" />
+          </label>
+
+          <label class="range-field">
+            <div class="range-meta">
+              <span>Góc gật đầu (độ lệch)</span>
+              <output id="out-head-nod">20°</output>
+            </div>
+            <input type="range" id="cfg-headNodDegrees" min="10" max="40" step="1" />
+          </label>
+
+          <label class="range-field">
+            <div class="range-meta">
+              <span>Ngưỡng quay ngang (yaw)</span>
+              <output id="out-yaw">0.40</output>
+            </div>
+            <input type="range" id="cfg-yawTurnThreshold" min="0.25" max="0.70" step="0.05" />
+          </label>
+        </div>
+
+        <div class="setting-group">
+          <h3>Trải nghiệm lái xe &amp; pin</h3>
+
+          <label class="toggle-field">
+            <span>
+              <strong>Giọng nói cảnh báo tiếng Việt</strong>
+              <small>Đọc rõ lý do để không cần nhìn màn hình</small>
+            </span>
+            <input type="checkbox" id="cfg-voiceAlert" />
+          </label>
+
+          <label class="toggle-field">
+            <span>
+              <strong>Chế độ đêm (chống chói)</strong>
+              <small>Tối đen nền camera để không hắt lên kính lái</small>
+            </span>
+            <input type="checkbox" id="cfg-nightMode" />
+          </label>
+
+          <label class="toggle-field">
+            <span>
+              <strong>Chớp sáng màn hình khi nguy hiểm</strong>
+              <small>Hữu ích khi mở nhạc to hoặc môi trường ồn</small>
+            </span>
+            <input type="checkbox" id="cfg-screenFlash" />
+          </label>
+
+          <div class="select-field">
+            <span>
+              <strong>Giới hạn FPS</strong>
+              <small>Giảm xuống 15–24 FPS để tiết kiệm pin, mát máy</small>
+            </span>
+            <select id="cfg-maxFps">
+              <option value="15">15 FPS</option>
+              <option value="24">24 FPS</option>
+              <option value="30">30 FPS</option>
+              <option value="0">Tối đa</option>
+            </select>
+          </div>
+
+          <label class="toggle-field">
+            <span>
+              <strong>Nhận diện vai–cổ (Pose)</strong>
+              <small>Tắt để nhẹ máy và tiết kiệm pin hơn</small>
+            </span>
+            <input type="checkbox" id="cfg-usePose" />
+          </label>
+
+          <label class="toggle-field">
+            <span>
+              <strong>Tự động bù sáng ban đêm</strong>
+              <small>Tăng tương phản khi ánh sáng yếu</small>
+            </span>
+            <input type="checkbox" id="cfg-autoLowLightEnhance" />
+          </label>
+
+          <label class="toggle-field">
+            <span>
+              <strong>Rung cảnh báo</strong>
+              <small>Hỗ trợ trên Android (iOS Safari hạn chế rung web)</small>
+            </span>
+            <input type="checkbox" id="cfg-vibrate" />
+          </label>
+
+          <label class="toggle-field">
+            <span>
+              <strong>Hiển thị chấm mắt &amp; khung vai</strong>
+              <small>Vẽ trực tiếp trên khung camera</small>
+            </span>
+            <input type="checkbox" id="cfg-showLandmarks" />
+          </label>
+
+          <label class="range-field">
+            <div class="range-meta">
+              <span>Âm lượng cảnh báo</span>
+              <output id="out-volume">100%</output>
+            </div>
+            <input type="range" id="cfg-volume" min="0" max="1" step="0.05" />
+          </label>
+        </div>
+
+        <div class="setting-group">
+          <h3>Kiểm tra nhanh</h3>
+          <div class="test-btn-grid">
+            <button class="btn-secondary" id="btn-test-warn" type="button">Bíp cảnh báo</button>
+            <button class="btn-secondary btn-secondary-danger" id="btn-test-danger" type="button">Còi nguy hiểm</button>
+            <button class="btn-secondary" id="btn-test-voice" type="button">Thử giọng nói</button>
+          </div>
+          <button class="btn-text" id="btn-reset-config" type="button">Khôi phục thông số mặc định</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Trip History & CSV Sheet -->
+    <aside class="sheet" id="history-sheet" hidden aria-label="Nhật ký chuyến đi">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2>Nhật ký &amp; dữ liệu STEM</h2>
+        <button class="icon-btn" id="btn-close-history" type="button" aria-label="Đóng nhật ký">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="history-actions">
+          <button class="btn-secondary" id="btn-export-all-csv" type="button">Xuất tổng hợp CSV</button>
+          <button class="btn-secondary btn-secondary-danger" id="btn-clear-history" type="button">Xóa lịch sử</button>
+        </div>
+
+        <div id="active-trip-card" class="trip-card trip-card-active" hidden></div>
+
+        <div id="history-list" class="history-list"></div>
+        <p class="history-empty" id="history-empty">
+          Chưa có phiên lái nào được lưu. Hãy chạy giám sát ít nhất 3 giây để hệ thống tự ghi nhật ký và xuất CSV.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Install Guide Sheet -->
+    <aside class="sheet" id="guide-sheet" hidden aria-label="Hướng dẫn cài đặt lên điện thoại">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2>Cài ra màn hình chính</h2>
+        <button class="icon-btn" id="btn-close-guide" type="button" aria-label="Đóng hướng dẫn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div class="guide-block">
+          <h3>Android (Chrome / Edge)</h3>
+          <ol>
+            <li>Mở địa chỉ HTTPS của ứng dụng bằng Chrome.</li>
+            <li>Nhấn nút <strong>Cài ra màn hình chính</strong> hoặc menu <strong>⋮ → Cài đặt ứng dụng / Thêm vào màn hình chính</strong>.</li>
+            <li>Chờ lần mở đầu tiên tải xong mô hình AI (~10 MB) — các lần sau dùng được kể cả khi mất mạng.</li>
+          </ol>
+        </div>
+        <div class="guide-block">
+          <h3>iPhone (Safari)</h3>
+          <ol>
+            <li>Mở địa chỉ HTTPS bằng <strong>Safari</strong> (không dùng trình duyệt trong Zalo/Messenger).</li>
+            <li>Chạm biểu tượng <strong>Chia sẻ</strong> → chọn <strong>Thêm vào MH chính</strong>.</li>
+            <li>Mở app từ màn hình chính, nhấn <strong>Bắt đầu giám sát</strong> và cho phép quyền Camera.</li>
+          </ol>
+        </div>
+        <div class="guide-block">
+          <h3>Lưu ý an toàn khi dùng trên xe</h3>
+          <ul>
+            <li>Gắn điện thoại cố định trên giá đỡ sao cho thấy rõ mắt và vai.</li>
+            <li>Bật <strong>âm lượng đa phương tiện</strong> (trên iPhone tắt nút gạt im lặng) và cắm sạc khi chạy đường dài.</li>
+            <li>Ban đêm nên bật <strong>Chế độ đêm</strong> để tránh ánh sáng màn hình phản chiếu lên kính lái.</li>
+          </ul>
+        </div>
+      </div>
+    </aside>
+
+    <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
